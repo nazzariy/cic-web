@@ -58,7 +58,7 @@ const hooks = {
 
 const cic = new Cic(hooks);
 ui = new CicUi(cic, document.getElementById('cic'));
-const links = { serial: new SerialLink(), demo: new DemoLink() };
+const links = { serial: new SerialLink(), usb: new UsbLink(), demo: new DemoLink() };
 
 // ---------------- CIC screen ----------------
 var ui;  // assigned right after the Cic is made, above
@@ -104,10 +104,9 @@ async function connect() {
   const link = links[$('src').value];
   busy = true; setLinkUi();
   try {
-    if (link instanceof SerialLink) {
-      if (!SerialLink.supported()) throw new Error('немає Web Serial');
-      if (!link.port) { await link.known(); if (!link.port) await link.pick(); }
-    }
+    if (link instanceof SerialLink && !SerialLink.supported()) throw new Error('немає Web Serial');
+    if (link instanceof UsbLink && !UsbLink.supported()) throw new Error('немає WebUSB');
+    if (link.pick && !link.port) { await link.known(); if (!link.port) await link.pick(); }
     link.faults = $('sFaults').checked;
     cic.attach(link);
     const mode = $('baud').value;
@@ -129,6 +128,11 @@ $('disconnect').onclick = disconnect;
 $('src').onchange = () => { $('baud').disabled = false; };
 $('choosePort') && ($('choosePort').onclick = () => links.serial.pick());
 if (!SerialLink.supported()) { $('noSerial').style.display = 'block'; $('src').value = 'demo'; }
+if (navigator.usb) navigator.usb.addEventListener('disconnect', e => {
+  if (e.device !== links.usb.dev) return;
+  links.usb.opened = false; links.usb.baud = 0; links.usb.dev = null;
+  note('USB від’єднано'); cic.connected = false; cic.screen = 'off'; render(); setLinkUi();
+});
 if (navigator.serial) navigator.serial.addEventListener('disconnect', () => { note('USB від’єднано'); cic.connected = false; cic.screen = 'off'; render(); setLinkUi(); });
 
 // ---------------- controls ----------------
@@ -239,7 +243,7 @@ try {
   if (s.prevMode) $('sPrev').value = s.prevMode;
   if (s.maxLine) $('sLine').value = s.maxLine;
   if (s.faults !== undefined) $('sFaults').checked = s.faults;
-  if (s.src && SerialLink.supported()) $('src').value = s.src;
+  if (s.src && (s.src === 'usb' ? UsbLink.supported() : SerialLink.supported())) $('src').value = s.src;
   if (s.baud) $('baud').value = s.baud;
 } catch {}
 for (const id of ['sTimeout', 'sCache', 'sVerify', 'sNext', 'sPrev', 'sLine', 'sFaults', 'src', 'baud']) $(id).addEventListener('change', readSettings);

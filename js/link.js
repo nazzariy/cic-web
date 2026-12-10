@@ -1,4 +1,5 @@
-// Transports: the real device over Web Serial (S3 seen by the PC as a PL2303 /dev/ttyUSB*), or a built-in demo iPod.
+// Transports: the real device over Web Serial (S3 seen by the PC as a PL2303 /dev/ttyUSB*), over WebUSB (Windows,
+// WinUSB bound to the device), or a built-in demo iPod.
 'use strict';
 
 class SerialLink {
@@ -59,6 +60,73 @@ class SerialLink {
     this.baud = 0;
   }
   get isOpen() { return !!(this.port && this.port.readable); }
+}
+
+// The same device over WebUSB, for Windows: there the Prolific driver cannot start the S3's PL2303 emulation
+// (Code 10) and newer ones reject PL2303HXA outright. Bind WinUSB to 067B:2303 once (README), then this class
+// plays the PL2303 host driver itself, the way Linux's pl2303 does: SET_LINE, SET_CONTROL, bulk EP2 out / EP3 in.
+class UsbLink {
+  constructor() { this.dev = null; this.onData = null; this.onClose = null; this.baud = 0; this.closing = false; this.opened = false; }
+  get name() { return 'USB (WinUSB)'; }
+  get port() { return this.dev; }
+  static supported() { return 'usb' in navigator; }
+
+  async pick() {
+    this.dev = await navigator.usb.requestDevice({ filters: [{ vendorId: 0x067B, productId: 0x2303 }] });
+    return this.dev;
+  }
+  async known() {
+    const devs = await navigator.usb.getDevices();
+    this.dev = devs.find(d => d.vendorId === 0x067B && d.productId === 0x2303) || null;
+    return this.dev;
+  }
+  info() { return this.dev ? '067b:2303 WinUSB' : ''; }
+
+  ctrl(request, value, data) {
+    const setup = { requestType: 'class', recipient: 'interface', request, value, index: 0 };
+    return data ? this.dev.controlTransferOut(setup, data) : this.dev.controlTransferOut(setup);
+  }
+  async open(baud) {
+    if (!this.dev) throw new Error('пристрій не вибрано');
+    this.closing = false;
+    await this.dev.open();
+    if (!this.dev.configuration) await this.dev.selectConfiguration(1);
+    await this.dev.claimInterface(0);
+    const line = new Uint8Array(7);
+    new DataView(line.buffer).setUint32(0, baud, true);
+    line[6] = 8;  // 8N1
+    await this.ctrl(0x20, 0, line);  // SET_LINE
+    await this.ctrl(0x22, 0x03);     // SET_CONTROL: DTR + RTS, as when a program opens the tty
+    this.baud = baud;
+    this.opened = true;
+    this.loop();
+  }
+  async loop() {
+    while (this.opened && !this.closing) {
+      try {
+        const r = await this.dev.transferIn(3, 64);
+        if (r.status === 'stall') { await this.dev.clearHalt('in', 3); continue; }
+        if (r.data && r.data.byteLength && this.onData) this.onData(new Uint8Array(r.data.buffer, r.data.byteOffset, r.data.byteLength));
+      } catch (e) {
+        if (!this.closing) { this.opened = false; this.baud = 0; if (this.onClose) this.onClose(e.message || String(e)); }
+        break;
+      }
+    }
+  }
+  async write(bytes) {
+    if (!this.opened) throw new Error('порт закритий');
+    const r = await this.dev.transferOut(2, bytes);
+    if (r.status !== 'ok') throw new Error('USB: ' + r.status);
+  }
+  async close() {
+    this.closing = true;
+    try { if (this.opened) await this.ctrl(0x22, 0x00); } catch {}  // drop DTR/RTS like closing the tty
+    this.opened = false;
+    try { await this.dev.releaseInterface(0); } catch {}
+    try { await this.dev.close(); } catch {}  // also ends the pending transferIn
+    this.baud = 0;
+  }
+  get isOpen() { return this.opened; }
 }
 
 // A small simulated iPod that answers like the BMW Music firmware (espod) does. For trying the emulator without hardware.
