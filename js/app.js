@@ -166,22 +166,36 @@ function holdButton(el, fwd) {
   return { start, end };
 }
 const wPrev = holdButton($('wPrev'), false), wNext = holdButton($('wNext'), true);
+// Arrows work like the iDrive controller: up/down turn, right opens, left goes back.
+let rotBusy = false;
+const turn = d => { if (rotBusy) return; rotBusy = true; act(() => ui.rotate(d))().finally(() => { rotBusy = false; }); };
 document.addEventListener('keydown', e => {
-  if (e.target.matches('input, select, textarea')) return;
+  if (e.target.matches('input, textarea') || (e.target.matches('select') && !['Escape'].includes(e.key))) return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
   const k = e.key;
-  if (k === 'ArrowLeft' || k === 'ArrowUp') act(() => ui.rotate(-1))();
-  else if (k === 'ArrowRight' || k === 'ArrowDown') act(() => ui.rotate(1))();
-  else if (k === 'Enter') act(() => ui.press())();
-  else if (k === 'Escape' || k === 'Backspace') ui.back();
+  if (k === 'ArrowUp') turn(-1);
+  else if (k === 'ArrowDown') turn(1);
+  else if (k === 'PageUp') turn(-5);
+  else if (k === 'PageDown') turn(5);
+  else if (k === 'Home') act(() => ui.jump('home'))();
+  else if (k === 'End') act(() => ui.jump('end'))();
+  else if (k === 'ArrowRight') { if (!e.repeat) act(() => ui.forward())(); }
+  else if (k === 'Enter') { if (!e.repeat) act(() => ui.press())(); }
+  else if (k === 'ArrowLeft' || k === 'Escape' || k === 'Backspace') { if (!e.repeat) ui.back(); }
   else if ('mMьЬ'.includes(k)) ui.menu();
   else if ('oOщЩ'.includes(k)) ui.option();
   else if ('cCсС'.includes(k)) ui.direct('cd');
-  else if (k === ' ') { if (cic.connected) act(() => cic.toggle())(); }
+  else if ('sSіІ'.includes(k)) { ui.split = !ui.split; ui.render(); }
+  else if (k === ' ') { if (cic.connected && !e.repeat) act(() => cic.toggle())(); }
   else if (k === '[' || k === 'х') { if (!e.repeat) wPrev.start(); }
   else if (k === ']' || k === 'ї') { if (!e.repeat) wNext.start(); }
   else return;
   e.preventDefault();
+  if (document.activeElement && document.activeElement.tagName === 'BUTTON') document.activeElement.blur();
 });
+// after picking a value in a dropdown or clicking a button, give the keys back to the screen
+for (const el of document.querySelectorAll('header select')) el.addEventListener('change', () => el.blur());
+document.addEventListener('click', e => { const b = e.target.closest('button'); if (b && !b.closest('.tab')) b.blur(); });
 document.addEventListener('keyup', e => {
   if (e.key === '[' || e.key === 'х') wPrev.end();
   if (e.key === ']' || e.key === 'ї') wNext.end();

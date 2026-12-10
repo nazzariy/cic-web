@@ -103,6 +103,18 @@ class CicUi {
     else if (it.act === 'split') this.split = !this.split;
     this.render();
   }
+  // keyboard "right": open what is selected, like tilting the controller into a submenu (no play/pause here)
+  forward() {
+    const L = this.top;
+    if (L.id === 'list') return this.press();
+    const it = this.level(L).items[L.sel || 0];
+    if (it && !it.now && !it.disabled) return this.press();
+  }
+  jump(to) {
+    const L = this.top, n = L.id === 'list' ? (L.list ? L.list.count : 0) : this.level(L).items.length;
+    if (!n) return;
+    return this.rotate((to === 'end' ? n - 1 : 0) - this.sel(L));
+  }
   back() {
     if (this.stack.length > 1) this.stack.pop();
     if (this.top.id === 'list') this.cic.list = this.top.list;
