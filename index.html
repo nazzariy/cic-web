@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CIC емулятор</title>
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-note" viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24" fill="currentColor"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></symbol>
+  <symbol id="i-ccw" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6L4 11l5 5"/><path d="M4 11h9a6 6 0 0 1 6 6"/></symbol>
+  <symbol id="i-cw" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 6l5 5-5 5"/><path d="M20 11h-9a6 6 0 0 0-6 6"/></symbol>
+</svg>
+
+<header>
+  <h1>CIC емулятор</h1>
+  <select id="src" title="Що підключено">
+    <option value="serial">Пристрій по USB</option>
+    <option value="demo">Демо (без пристрою)</option>
+  </select>
+  <select id="baud" title="Швидкість порту">
+    <option value="cic">Як CIC: 57600, потім 19200</option>
+    <option value="19200">19200 бод</option>
+    <option value="57600">57600 бод</option>
+  </select>
+  <button id="connect" class="primary">Підключити</button>
+  <button id="disconnect" disabled>Відключити</button>
+  <span class="sp"></span>
+  <span class="pill"><span class="dot" id="linkDot"></span><span id="linkTxt">не підключено</span></span>
+</header>
+<div class="warnbox" id="noSerial">Цей браузер не має Web Serial. Відкрийте сторінку в Chrome або Edge (адреса localhost або файл). Демо-режим працює й без нього.</div>
+
+<main>
+  <div class="col">
+    <div class="card">
+      <div class="bezel"><div class="cic" id="cic"></div></div>
+      <div class="controls">
+        <div class="wheel">
+          <div class="btns">
+            <button id="wPrev" title="Кермо: назад (утримання — перемотування)"><svg><use href="#i-prev"/></svg></button>
+            <button id="wNext" title="Кермо: вперед (утримання — перемотування)"><svg><use href="#i-next"/></svg></button>
+          </div>
+          <div class="lbl">Кермо · утримання = перемотування</div>
+        </div>
+        <div class="idrive" title="Коліщатко миші над контролером — поворот">
+          <div class="base"></div>
+          <button class="k" style="left:101px;top:20px" data-k="menu">MENU</button>
+          <button class="k" style="left:36px;top:58px" data-k="radio">RADIO</button>
+          <button class="k" style="left:36px;top:128px" data-k="cd">CD</button>
+          <button class="k" style="left:166px;top:58px" data-k="nav">NAV</button>
+          <button class="k" style="left:166px;top:128px" data-k="tel">TEL</button>
+          <button class="k" style="left:66px;top:170px" data-k="back">BACK</button>
+          <button class="k" style="left:136px;top:170px" data-k="option">OPTION</button>
+          <button class="t" style="left:50px;top:94px" data-k="tl" title="Нахилити вліво">&#9664;</button>
+          <button class="t" style="left:178px;top:94px" data-k="tr" title="Нахилити вправо">&#9654;</button>
+          <div class="knob" id="knob" title="Натиснути; коліщатко миші — поворот"></div>
+        </div>
+        <div class="side">
+          <button id="rotL" title="Повернути контролер проти годинникової стрілки"><svg width="16" height="16" style="vertical-align:-3px"><use href="#i-ccw"/></svg> Поворот</button>
+          <button id="rotR" title="Повернути контролер за годинниковою стрілкою"><svg width="16" height="16" style="vertical-align:-3px"><use href="#i-cw"/></svg> Поворот</button>
+        </div>
+      </div>
+      <div class="kbd">Клавіатура: <kbd>←</kbd> <kbd>→</kbd> поворот, <kbd>Enter</kbd> натиск, <kbd>Esc</kbd> назад,
+        <kbd>M</kbd> MENU, <kbd>O</kbd> OPTION, <kbd>C</kbd> CD, <kbd>[</kbd> <kbd>]</kbd> кермо (утримання — перемотування), <kbd>Space</kbd> пауза.</div>
+    </div>
+
+    <div class="card">
+      <h2>Звук з AUX</h2>
+      <div class="row-tools">
+        <select id="aIn" style="flex:1;min-width:0"><option value="">Лінійний вхід ПК…</option></select>
+        <button id="aStart">Слухати</button>
+        <label><input type="checkbox" id="aMon"> на динаміки</label>
+      </div>
+      <div class="meter"><span>L</span><div class="m"><i id="mL"></i></div><span id="vL">—</span></div>
+      <div class="meter"><span>R</span><div class="m"><i id="mR"></i></div><span id="vR">—</span></div>
+      <div class="note">Вихід 3,5 мм плати звуку — у лінійний вхід ПК. Показує рівень і перевантаження (кліп); звук можна вивести на динаміки.</div>
+    </div>
+  </div>
+
+  <div class="col">
+    <div class="card">
+      <div class="tabs" id="tabs">
+        <button data-t="checks" class="on">Перевірки</button>
+        <button data-t="log">Протокол</button>
+        <button data-t="scen">Сценарії</button>
+        <button data-t="set">Налаштування</button>
+      </div>
+
+      <div class="tab on" id="t-checks">
+        <div class="row-tools"><button id="chReset">Скинути</button><span class="note" style="margin:0">Перевірки йдуть самі під час роботи.</span></div>
+        <div class="checks" id="checks"></div>
+        <div class="stats" id="stats"></div>
+      </div>
+
+      <div class="tab" id="t-log">
+        <div class="row-tools">
+          <button id="logClear">Очистити</button>
+          <button id="logSave">Зберегти</button>
+          <label><input type="checkbox" id="logPos" checked> сховати позицію</label>
+          <label><input type="checkbox" id="logHex"> байти</label>
+          <label><input type="checkbox" id="logFollow" checked> прокручувати</label>
+        </div>
+        <div class="log" id="log"></div>
+      </div>
+
+      <div class="tab" id="t-scen">
+        <div class="row-tools"><button id="scAll" class="primary">Запустити всі</button><button id="scStop" disabled>Зупинити</button></div>
+        <div id="scen"></div>
+      </div>
+
+      <div class="tab" id="t-set">
+        <div class="set">
+          <label for="sTimeout">Чекати відповідь, мс</label><input type="number" id="sTimeout" min="200" max="10000" step="100" value="1000">
+          <label for="sCache">Кеш назв за номером треку (як CIC)</label><input type="checkbox" id="sCache" checked>
+          <div class="d">CIC не перепитує назву для номера, який уже бачив: новий трек мусить мати новий номер.</div>
+          <label for="sVerify">Звіряти кеш з пристроєм</label><input type="checkbox" id="sVerify">
+          <div class="d">Перепитує назву для вже баченого номера й попереджає, якщо CIC показав би стару. Додає запити, яких справжня CIC не шле.</div>
+          <label for="sNext">Кермо «вперед»</label>
+          <select id="sNext"><option value="select">PlayCurrentSelection(+1) — як E70</option><option value="control">PlayControl NEXT</option></select>
+          <label for="sPrev">Кермо «назад»</label>
+          <select id="sPrev"><option value="control">PlayControl PREV</option><option value="select">PlayCurrentSelection(−1)</option></select>
+          <label for="sLine">Довгий рядок, символів</label><input type="number" id="sLine" min="10" max="200" value="40">
+          <div class="d">Попередження, якщо назва довша (орієнтир; точна межа CIC не виміряна).</div>
+          <label for="sFaults">Демо: імітувати помилки</label><input type="checkbox" id="sFaults">
+          <div class="d">Демо-iPod іноді псує контрольну суму й лишає старий номер для нового треку — щоб побачити, як спрацьовують перевірки.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script src="js/iap.js"></script>
+<script src="js/link.js"></script>
+<script src="js/cic.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
