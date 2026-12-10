@@ -66,7 +66,7 @@ let lastConnected = false;
 function render() {
   if (!ui) return;
   if (cic.connected && !lastConnected) ui.goSource();  // like selecting the iPod source once it answers
-  if (!cic.connected && lastConnected && ui.stack.some(l => l.id === 'ipod' || l.id === 'list')) ui.popTo('mm');
+  if (!cic.connected && lastConnected && ui.stack.some(l => l.id === 'ipod' || l.id === 'list')) ui.popTo('ext');
   lastConnected = cic.connected;
   ui.render();
 }
